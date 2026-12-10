@@ -1141,8 +1141,18 @@ function listenLoop(L){
   if(complete && L.spoke && sil>(L.useAudio?0.9:1.4)) return stopListening(true);
   if(L.spoke && sil>8) return stopListening(true);
   if(!L.spoke && now>25){ stopListening(false); setStatus("No te he oído. Pulsa el micrófono para intentarlo otra vez.",true); return; }
-  if(L.useAudio && now>5 && L.voicedSince>0 && L.resultsN===0 && L.frames.filter(f=>f.db>floorDb+12).length>120) setStatus("Te oigo pero no reconozco palabras. Si sigue así, desactiva «Análisis de voz» en Ajustes.",true);
+  // some phones give the mic to only one user: if the tone graph hears you but no words arrive, drop the graph and keep the words
+  if(L.useAudio && !L.fellBack && now>3 && L.resultsN===0 && L.frames.filter(f=>f.db>floorDb+12).length>45) srFallback(L);
+  if(!L.useAudio && L.fellBack && L.resultsN===0 && now-L.fellBack>8) setStatus("El reconocimiento de voz no responde. Usa Chrome (Android/ordenador) o Safari (iPhone) y comprueba que tienes internet.",true);
+  if(!L.useAudio && !L.fellBack && L.resultsN===0 && now>12) setStatus("No me llegan palabras. Comprueba el permiso del micrófono y que tienes internet.",true);
   requestAnimationFrame(()=>listenLoop(L));
+}
+function srFallback(L){
+  L.fellBack=performance.now()/1000-L.t0; L.useAudio=false; releaseMic();
+  settings.analysis=false; settings.autoOff=true; store.settings=settings; saveStore();
+  toast("Tu dispositivo no deja usar el micrófono para dos cosas a la vez. Sigo comprobando tus palabras, sin la gráfica de tono.",5000);
+  setStatus("Te escucho… vuelve a decir la frase");
+  try{ L.rec.abort(); }catch(e){} // onend restarts recognition with the mic free
 }
 function liveAdvice(L,now){
   if(!L.useAudio||now<2) return;
